@@ -51,14 +51,17 @@ The ESV is supported too, within the limits Crossway sets (see below).
 **Search**
 - Fast offline full-text search (SQLite FTS) across the whole Bible, the Old Testament or the New
   Testament. Use `"quotes"` for an exact phrase. The last word matches as a prefix (`forgiv` finds
-  forgive, forgiven, forgiveness).
+  forgive, forgiven, forgiveness). Case, accents and straight or curly apostrophes don't matter,
+  in any language.
 
 **Study**
 - Tap verses to select them, then highlight (4 colours), bookmark, write a note, copy, share, or
   **compare** the verse across every translation you have.
 - Highlights, bookmarks and notes are tied to the reference, not the translation, so they show up
   whichever translation you read. "My study" lists them all.
-- Notes and settings are included in Android backup. Bible text isn't, since it can be downloaded again.
+- Highlights, bookmarks, notes and settings are included in Android backup. They're kept in their
+  own small database for this; Bible texts are left out, since they can be downloaded again and
+  would exceed Android's 25 MB backup limit.
 
 ## Ideas for later
 
@@ -120,7 +123,8 @@ and api.esv.org (ESV chapters, with your key).
 
 ```
 app/src/main/java/com/offlinebible/app/
-  data/        Canon (66 books, verse counts), reference parser, Room database,
+  data/        Canon (66 books, verse counts), reference parser, Room databases
+               (bible.db: texts, search index, ESV cache; study.db: highlights, bookmarks, notes),
                translation installer (streaming JSON), ESV client, parser and storage policy
   ui/reader/   Pager reader, verse selection, highlights, notes, compare
   ui/picker/   Go-to: reference box, book and chapter grid

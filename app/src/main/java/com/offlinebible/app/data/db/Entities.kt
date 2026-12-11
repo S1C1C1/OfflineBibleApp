@@ -3,6 +3,7 @@ package com.offlinebible.app.data.db
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Fts4
+import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -44,7 +45,11 @@ data class VerseEntity(
     val paragraph: Boolean,
 )
 
-@Fts4(contentEntity = VerseEntity::class)
+/**
+ * Search index over verse text. unicode61 splits words at any punctuation (including ’ in
+ * "God’s") and ignores case and accents in every language, not just ASCII.
+ */
+@Fts4(contentEntity = VerseEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
 @Entity(tableName = "verses_fts")
 data class VerseFts(val text: String)
 
@@ -72,7 +77,11 @@ data class EsvChapterEntity(
     val lastAccess: Long,
 )
 
-/** Highlights, bookmarks and notes are keyed by reference, so they follow you across translations. */
+/**
+ * Highlights, bookmarks and notes are keyed by reference, so they follow you across translations.
+ * They live in their own small database ([StudyDatabase]) so that Android backup can include
+ * them without the downloaded Bible texts, which would exceed the 25 MB backup limit.
+ */
 @Entity(tableName = "highlights", primaryKeys = ["bookId", "chapter", "verse"])
 data class HighlightEntity(
     val bookId: String,

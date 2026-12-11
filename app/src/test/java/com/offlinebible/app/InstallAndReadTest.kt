@@ -62,6 +62,11 @@ class InstallAndReadTest {
         assertTrue(hits.any { it.bookId == "JHN" && it.verse == 16 })
         assertTrue(repo.search("BSB", "beginning", SearchScope.NewTestament).isEmpty())
         assertEquals("GEN", repo.search("BSB", "\"in the beginning\"", SearchScope.All).single().bookId)
+        // The text uses curly apostrophes (mother’s); typing a straight one must still find it.
+        assertEquals(4, repo.search("BSB", "mother's womb", SearchScope.All).single().verse)
+        assertEquals(4, repo.search("BSB", "\"mother's womb\"", SearchScope.All).single().verse)
+        // Words that are search operators in SQLite are searched as plain words.
+        repo.search("BSB", "God NOT OR", SearchScope.All)
 
         // A missing chapter and the ESV without a key both fail with a message instead of crashing.
         assertTrue(repo.loadChapter("BSB", "REV", 1) is ChapterResult.Failed)

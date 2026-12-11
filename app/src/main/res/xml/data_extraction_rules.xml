@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Same as backup_rules.xml, for Android 12 and newer. -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="database" path="bible.db" />
+        <include domain="database" path="study.db" />
         <include domain="sharedpref" path="settings.xml" />
     </cloud-backup>
     <device-transfer>
-        <include domain="database" path="bible.db" />
+        <include domain="database" path="study.db" />
         <include domain="sharedpref" path="settings.xml" />
     </device-transfer>
 </data-extraction-rules>

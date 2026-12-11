@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Back up highlights, notes and settings; downloaded Bible text can simply be downloaded again. -->
+<!-- Back up highlights, bookmarks, notes and settings. Bible texts are left out: they can be
+     downloaded again, and they would push the app past Android's 25 MB backup limit. -->
 <full-backup-content>
-    <include domain="database" path="bible.db" />
+    <include domain="database" path="study.db" />
     <include domain="sharedpref" path="settings.xml" />
 </full-backup-content>

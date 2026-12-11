@@ -52,6 +52,7 @@ fun SearchScreen(container: AppContainer, onOpen: (VerseRef) -> Unit, onBack: ()
     var scope by rememberSaveable { mutableStateOf(SearchScope.All) }
     var results by remember { mutableStateOf<List<SearchHit>?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     // The ESV can't be stored in full, so search uses an installed translation instead.
     val searchIn = installed.firstOrNull { it.id == settings.translationId } ?: installed.firstOrNull()
     val focus = remember { FocusRequester() }
@@ -61,8 +62,16 @@ fun SearchScreen(container: AppContainer, onOpen: (VerseRef) -> Unit, onBack: ()
         if (query.trim().length < 2 || searchIn == null) { results = null; return@LaunchedEffect }
         delay(250)
         busy = true
-        results = container.bible.search(searchIn.id, query, scope)
-        busy = false
+        try {
+            results = container.bible.search(searchIn.id, query, scope)
+            failed = false
+        } catch (e: android.database.SQLException) {
+            // A query the search engine can't read: show no results rather than crash.
+            results = emptyList()
+            failed = true
+        } finally {
+            busy = false
+        }
     }
 
     Scaffold(topBar = { BackTopBar("Search", onBack) }) { padding ->
@@ -93,7 +102,12 @@ fun SearchScreen(container: AppContainer, onOpen: (VerseRef) -> Unit, onBack: ()
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             results?.let { hits ->
                 Text(
-                    if (hits.size >= 500) "Showing the first 500 verses" else "${hits.size} verses",
+                    when {
+                        failed -> "Couldn't search for that. Try different words."
+                        hits.size >= 500 -> "Showing the first 500 verses"
+                        hits.size == 1 -> "1 verse"
+                        else -> "${hits.size} verses"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )

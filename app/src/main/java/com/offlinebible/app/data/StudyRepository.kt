@@ -1,12 +1,12 @@
 package com.offlinebible.app.data
 
-import com.offlinebible.app.data.db.BibleDatabase
 import com.offlinebible.app.data.db.BookmarkEntity
 import com.offlinebible.app.data.db.HighlightEntity
 import com.offlinebible.app.data.db.NoteEntity
+import com.offlinebible.app.data.db.StudyDatabase
 
 /** Highlights, bookmarks and notes. */
-class StudyRepository(db: BibleDatabase) {
+class StudyRepository(db: StudyDatabase) {
     private val dao = db.study()
 
     fun highlights(book: String, chapter: Int) = dao.observeHighlights(book, chapter)

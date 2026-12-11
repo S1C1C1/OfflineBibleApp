@@ -6,6 +6,9 @@ import com.offlinebible.app.data.SettingsStore
 import com.offlinebible.app.data.StudyRepository
 import com.offlinebible.app.data.TranslationInstaller
 import com.offlinebible.app.data.db.BibleDatabase
+import com.offlinebible.app.data.db.StudyDataMover
+import com.offlinebible.app.data.db.StudyDatabase
+import kotlinx.coroutines.CoroutineExceptionHandler
 import com.offlinebible.app.data.esv.EsvClient
 import com.offlinebible.app.data.remote.CatalogTranslation
 import com.offlinebible.app.data.remote.Http
@@ -28,11 +31,18 @@ sealed interface InstallState {
 
 /** Dependencies shared by the whole app. */
 class AppContainer(private val app: Application) {
-    val scope = CoroutineScope(SupervisorJob())
+    /**
+     * App-wide work (downloads, deletes, start-up clean-up). The handler keeps a failure in one
+     * of these from crashing the app; each job reports its own errors where the user can see them.
+     */
+    val scope = CoroutineScope(SupervisorJob() + CoroutineExceptionHandler { _, e ->
+        android.util.Log.e("OfflineBible", "Background task failed", e)
+    })
     val db = BibleDatabase.create(app)
+    val studyDb = StudyDatabase.create(app)
     val settings = SettingsStore(app)
     val bible = BibleRepository(db, settings, EsvClient())
-    val study = StudyRepository(db)
+    val study = StudyRepository(studyDb)
     private val installer = TranslationInstaller(db, app.getDatabasePath(BibleDatabase.DB_NAME))
 
     /** Download sizes of catalog translations, looked up once each and kept while the app runs. */
@@ -67,6 +77,8 @@ class AppContainer(private val app: Application) {
 
     init {
         scope.launch {
+            runCatching { StudyDataMover(db, studyDb).run() }
+                .onFailure { android.util.Log.e("OfflineBible", "Moving study data failed", it) }
             bible.cleanUpInterruptedInstalls()
             // v0.1.0 deleted translations without compacting, so their space was never freed. Do it once.
             val prefs = app.getSharedPreferences("maintenance", android.content.Context.MODE_PRIVATE)

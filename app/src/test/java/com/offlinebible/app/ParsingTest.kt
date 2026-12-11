@@ -63,8 +63,11 @@ class ParsingTest {
 
     @Test fun ftsQueryBuilding() {
         assertEquals("love one another*", BibleRepository.toFtsQuery("love one another"))
-        assertEquals("\"in the beginning\"", BibleRepository.toFtsQuery("\"in the beginning\""))
-        assertEquals("Gods*", BibleRepository.toFtsQuery("God's"))
+        assertEquals("\"in the beginning\"", BibleRepository.toFtsQuery("\"In the Beginning\""))
+        assertEquals("god*", BibleRepository.toFtsQuery("God's"))
+        assertEquals("mother womb*", BibleRepository.toFtsQuery("mother’s womb"))
+        assertEquals("\"mother s womb\"", BibleRepository.toFtsQuery("\"mother's womb\""))
+        assertEquals("faith or love*", BibleRepository.toFtsQuery("faith OR love"))
         assertNull(BibleRepository.toFtsQuery("  ?! "))
     }
 }

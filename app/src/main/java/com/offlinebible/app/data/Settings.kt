@@ -30,6 +30,8 @@ class SettingsStore(context: Context) {
     val settings: StateFlow<Settings> = state.asStateFlow()
     val current: Settings get() = state.value
 
+    /** Thread-safe: downloads and the reader can both change settings at the same time. */
+    @Synchronized
     fun update(transform: (Settings) -> Settings) {
         val next = transform(state.value)
         state.value = next

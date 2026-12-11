@@ -62,11 +62,12 @@ class TranslationInstaller(private val db: BibleDatabase, private val dbFile: ja
         }
         if (stored == 0) error("The download contained no verses")
         val after = databaseBytes()
-        // Measured growth of the database; if that looks wrong (e.g. the file reused free pages),
-        // fall back to the usual ratio of about twice the download.
+        // Measured growth of the database. If that looks wrong (the file reused free pages, or
+        // another download grew the file at the same time), use the usual ratio instead.
         val measured = if (before != null && after != null) after - before else 0L
         val storageBytes = when {
-            downloadBytes > 0 && measured < downloadBytes / 2 -> StorageEstimate.fromDownload(downloadBytes)
+            downloadBytes > 0 && (measured < downloadBytes / 2 || measured > downloadBytes * 4) ->
+                StorageEstimate.fromDownload(downloadBytes)
             measured > 0 -> measured
             else -> StorageEstimate.fromVerses(stored)
         }

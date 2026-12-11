@@ -18,7 +18,8 @@ interface BibleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTranslation(t: TranslationEntity)
 
-    @Insert
+    /** Ignores a repeated verse (a malformed download) instead of failing the whole install. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertVerses(verses: List<VerseEntity>)
 
     @Insert
@@ -35,10 +36,10 @@ interface BibleDao {
 
     /** Removes verses left by an install that was interrupted before it finished. */
     @Query("DELETE FROM verses WHERE translationId NOT IN (SELECT id FROM translations)")
-    suspend fun deleteOrphanVerses()
+    suspend fun deleteOrphanVerses(): Int
 
     @Query("DELETE FROM footnotes WHERE translationId NOT IN (SELECT id FROM translations)")
-    suspend fun deleteOrphanFootnotes()
+    suspend fun deleteOrphanFootnotes(): Int
 
     @Query("SELECT * FROM verses WHERE translationId = :t AND bookId = :book AND chapter = :chapter ORDER BY verse")
     suspend fun chapter(t: String, book: String, chapter: Int): List<VerseEntity>

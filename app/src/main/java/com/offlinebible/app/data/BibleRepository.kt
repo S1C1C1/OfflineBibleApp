@@ -131,25 +131,40 @@ class BibleRepository(
         compact()
     }
 
-    /** SQLite keeps deleted rows' space inside the file until it is vacuumed. */
+    /**
+     * SQLite keeps deleted rows' space inside the file until it is vacuumed. Failing to compact
+     * only means the space is freed later, so errors are logged rather than shown.
+     */
     suspend fun compact() = withContext(Dispatchers.IO) {
-        db.openHelper.writableDatabase.execSQL("VACUUM")
+        runCatching { db.openHelper.writableDatabase.execSQL("VACUUM") }
+            .onFailure { android.util.Log.w("OfflineBible", "VACUUM failed", it) }
+        Unit
     }
 
     suspend fun cleanUpInterruptedInstalls() {
-        db.bible().deleteOrphanVerses()
-        db.bible().deleteOrphanFootnotes()
+        val removed = db.bible().deleteOrphanVerses() + db.bible().deleteOrphanFootnotes()
+        if (removed > 0) compact()
     }
 
     companion object {
-        /** "love one another" → all words, last one as a prefix; a quoted phrase stays a phrase. */
+        private val apostrophes = Regex("['’‘ʼ]")
+
+        /**
+         * Turns typed text into a full-text query. "love one another" → every word, the last as
+         * a prefix. "God's" → "god", since the index splits "God’s" into "god" and "s". A quoted
+         * phrase stays a phrase. Words are lowercased so AND, OR, NOT and NEAR are never read
+         * as search operators.
+         */
         fun toFtsQuery(input: String): String? {
-            val trimmed = input.trim()
+            val trimmed = input.trim().lowercase()
             if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-                val phrase = trimmed.trim('"').replace("\"", " ").trim()
-                return if (phrase.isEmpty()) null else "\"$phrase\""
+                val phrase = trimmed.trim('"').split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+                return if (phrase.isEmpty()) null else phrase.joinToString(" ", "\"", "\"")
             }
-            val words = trimmed.split(Regex("[^\\p{L}\\p{N}']+")).map { it.replace("'", "") }.filter { it.isNotEmpty() }
+            val words = trimmed.split(Regex("\\s+"))
+                .map { it.split(apostrophes).first() } // "god's" → "god"
+                .flatMap { it.split(Regex("[^\\p{L}\\p{N}]+")) }
+                .filter { it.isNotEmpty() }
             if (words.isEmpty()) return null
             return words.mapIndexed { i, w -> if (i == words.lastIndex) "$w*" else w }.joinToString(" ")
         }

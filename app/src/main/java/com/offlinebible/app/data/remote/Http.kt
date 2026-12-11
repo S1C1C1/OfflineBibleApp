@@ -24,7 +24,13 @@ object Http {
             conn.disconnect()
             throw HttpException(code, "HTTP $code ${body.take(200)}")
         }
-        return conn.inputStream to conn.contentLengthLong
+        // Closing the stream also releases the connection.
+        val stream = object : java.io.FilterInputStream(conn.inputStream) {
+            override fun close() {
+                try { super.close() } finally { conn.disconnect() }
+            }
+        }
+        return stream to conn.contentLengthLong
     }
 
     /** Size in bytes of the file at [url], from a HEAD request, or null if the server doesn't say. */
