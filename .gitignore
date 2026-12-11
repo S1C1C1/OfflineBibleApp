@@ -13,3 +13,5 @@ captures/
 signing/
 *.jks
 keystore.properties
+# Release APKs published through the workflow
+!dist/*.apk
