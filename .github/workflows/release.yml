@@ -1,4 +1,5 @@
-# Publishes a GitHub release when a version tag (v0.1.0, v0.2.0, ...) is pushed.
+# Publishes the signed APK as a GitHub release, either when a version tag (v0.1.0, v0.2.0, ...)
+# is pushed or when a release is published on GitHub's website (it then attaches the APK).
 # The APK is built and signed locally with the release key (which never goes to GitHub) and
 # committed as dist/offline-bible-<tag>.apk, with release notes in dist/notes-<tag>.md.
 # Obtainium follows these releases: add https://github.com/S1C1C1/OfflineBibleApp in the app.
@@ -7,6 +8,8 @@ name: Publish release
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -15,8 +18,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      APK: dist/offline-bible-${{ github.ref_name }}.apk
-      NOTES: dist/notes-${{ github.ref_name }}.md
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+      APK: dist/offline-bible-${{ github.event.release.tag_name || github.ref_name }}.apk
+      NOTES: dist/notes-${{ github.event.release.tag_name || github.ref_name }}.md
       # SHA-256 of the release signing certificate. Updates only install if this never changes.
       CERT_SHA256: f7a28dd151c2da715ce1cb735dcb0ead3c5137ec18c37fc2a590e5943d3f7016
     steps:
@@ -30,11 +34,14 @@ jobs:
           grep -q "certificate SHA-256 digest: $CERT_SHA256" certs.txt \
             || { echo "::error::$APK is not signed with the release key"; exit 1; }
 
-      - name: Create the release
+      - name: Create the release, or attach the APK to the existing one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes=()
-          if [ -f "$NOTES" ]; then notes=(--notes-file "$NOTES"); else notes=(--generate-notes); fi
-          gh release create "$GITHUB_REF_NAME" "$APK" \
-            --title "Offline Bible $GITHUB_REF_NAME" --verify-tag "${notes[@]}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            notes=()
+            if [ -f "$NOTES" ]; then notes=(--notes-file "$NOTES"); else notes=(--generate-notes); fi
+            gh release create "$TAG" "$APK" --title "Offline Bible $TAG" --verify-tag "${notes[@]}"
+          fi

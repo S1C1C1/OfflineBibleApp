@@ -95,9 +95,9 @@ or Android refuses to install it over the existing app. To publish a new version
 2. Put the `signing/` folder back in the project root and run `./gradlew assembleRelease`.
 3. Copy `app/build/outputs/apk/release/app-release.apk` to `dist/offline-bible-v<versionName>.apk`,
    write release notes in `dist/notes-v<versionName>.md`, and commit both.
-4. Push a tag: `git tag v<versionName> && git push origin v<versionName>`. The
-   [Publish release](.github/workflows/release.yml) workflow checks the APK's signing key and
-   creates the GitHub release with the APK attached.
+4. Push a tag (`git tag v<versionName> && git push origin v<versionName>`), or publish a release
+   with that tag on GitHub's website. Either way, the [Publish release](.github/workflows/release.yml)
+   workflow checks the APK's signing key and attaches the APK to the release.
 
 Tests run on the JVM (Robolectric), with no device needed:
 
