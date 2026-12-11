@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Back up highlights, notes and settings; downloaded Bible text can simply be downloaded again. -->
+<full-backup-content>
+    <include domain="database" path="bible.db" />
+    <include domain="sharedpref" path="settings.xml" />
+</full-backup-content>
