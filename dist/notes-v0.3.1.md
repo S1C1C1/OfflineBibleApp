@@ -1,4 +1,4 @@
-**Install or update:** Obtainium picks this up automatically, or download `offline-bible-v0.3.0.apk` below. It installs over earlier versions and keeps your translations, highlights, bookmarks and notes.
+**Install or update:** Obtainium picks this up automatically, or download `offline-bible-v0.3.1.apk` below. It installs over earlier versions and keeps your translations, highlights, bookmarks and notes.
 
 ### Fixes
 - **Your highlights, bookmarks and notes are now actually backed up.** They used to share a database with the downloaded Bible texts, which pushed the app past Android's 25 MB backup limit, so Android backed up nothing at all. They now have their own small database that's included in backups; Bible texts are left out since they can be downloaded again. Existing notes are moved over automatically on first launch.

@@ -32,11 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check the APK is signed with the release key
+      - name: Check the APK's version and signing key
         run: |
-          test -f "$APK" || { echo "::error::$APK is missing"; exit 1; }
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          "$apksigner" verify --print-certs "$APK" | tee certs.txt
+          test -f "$APK" || { echo "::error::$APK is missing. Was the release made from the right branch, with the APK committed in dist/?"; exit 1; }
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          # Obtainium compares the tag with the app's versionName, so they must match.
+          version="$("$tools/aapt2" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)"
+          [ "v$version" = "$TAG" ] || { echo "::error::The APK is version $version but the tag is $TAG"; exit 1; }
+          "$tools/apksigner" verify --print-certs "$APK" | tee certs.txt
           grep -q "certificate SHA-256 digest: $CERT_SHA256" certs.txt \
             || { echo "::error::$APK is not signed with the release key"; exit 1; }
 
