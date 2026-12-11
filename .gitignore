@@ -8,3 +8,8 @@ local.properties
 captures/
 .kotlin/
 *.apk
+
+# Release signing key: never commit
+signing/
+*.jks
+keystore.properties

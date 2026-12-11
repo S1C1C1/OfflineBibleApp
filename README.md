@@ -65,6 +65,14 @@ The ESV is supported too, within the limits Crossway sets (see below).
 - Export and import of notes and highlights (JSON/Markdown) and optional sync.
 - Audio Bible: the helloao API lists audio for some translations.
 
+## Installing with Obtainium
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium) on your phone.
+2. Tap **Add App** and paste `https://github.com/S1C1C1/OfflineBibleApp`.
+3. Tap **Add**, then **Install**. Obtainium checks this repo's releases and offers updates as they're published.
+
+Each release attaches one signed APK (`offline-bible-vX.Y.Z.apk`), tagged `vX.Y.Z`.
+
 ## Building
 
 Requirements: JDK 17 or newer and the Android SDK (platform 35). Open the folder in Android Studio,
@@ -76,6 +84,17 @@ or from the command line:
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it with
 `adb install app/build/outputs/apk/debug/app-debug.apk`, or copy it to the phone and open it.
+
+### Release builds
+
+Release APKs are signed with the key in `signing/` (`offline-bible-release.jks` and
+`keystore.properties`), which is kept out of git. Every update must be signed with that same key,
+or Android refuses to install it over the existing app. To publish a new version:
+
+1. Increase `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Put the `signing/` folder back in the project root and run `./gradlew assembleRelease`.
+3. Create a GitHub release tagged `v<versionName>` and attach
+   `app/build/outputs/apk/release/app-release.apk`, renamed to `offline-bible-v<versionName>.apk`.
 
 Tests run on the JVM (Robolectric), with no device needed:
 
