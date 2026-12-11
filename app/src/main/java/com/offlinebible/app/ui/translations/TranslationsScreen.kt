@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,12 +36,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -48,7 +51,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.offlinebible.app.AppContainer
 import com.offlinebible.app.InstallState
+import android.content.Context
+import android.text.format.Formatter
 import com.offlinebible.app.data.ESV_ID
+import com.offlinebible.app.data.StorageEstimate
 import com.offlinebible.app.data.db.TranslationEntity
 import com.offlinebible.app.data.esv.EsvCachePolicy
 import com.offlinebible.app.data.remote.Catalog
@@ -66,13 +72,16 @@ fun TranslationsScreen(container: AppContainer, onBack: () -> Unit) {
     val installed by container.bible.installed.collectAsState(emptyList())
     val installs by container.installs.collectAsState()
     val settings by container.settings.settings.collectAsState()
-    val scope = rememberCoroutineScope()
     var catalog by remember { mutableStateOf<List<CatalogTranslation>?>(null) }
     var catalogError by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
     var filter by rememberSaveable { mutableStateOf("") }
     var allLanguages by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<TranslationEntity?>(null) }
+    val deleting by container.deleting.collectAsState()
+    val context = LocalContext.current
+    // Re-read free space whenever the set of installed translations or deletions changes.
+    val freeBytes = remember(installed, deleting, installs) { container.freeBytes() }
 
     LaunchedEffect(attempt) {
         catalogError = null
@@ -92,7 +101,16 @@ fun TranslationsScreen(container: AppContainer, onBack: () -> Unit) {
 
     Scaffold(topBar = { BackTopBar("Translations", onBack) }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
-            item { SectionTitle("On this device") }
+            item {
+                SectionTitle("On this device")
+                val used = installed.sumOf { storageOf(it) }
+                Text(
+                    (if (installed.isNotEmpty()) "Translations use ${formatSize(context, used)}. " else "") +
+                        "Free space on your phone: ${formatSize(context, freeBytes)}.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
             if (installed.isEmpty()) item {
                 Text(
                     "No translations downloaded yet. Pick one below: it's stored on your phone so you can read and search with no connection.",
@@ -105,10 +123,18 @@ fun TranslationsScreen(container: AppContainer, onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text("${t.shortName} · ${t.name}", style = MaterialTheme.typography.bodyLarge)
                         Text("${t.languageName} · ${"%,d".format(t.verseCount)} verses · ${t.licenseSummary}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            (if (t.storageBytes > 0) "Uses " else "Uses about ") + formatSize(context, storageOf(t)) + " on your phone",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
+                        )
                     }
-                    if (settings.translationId == t.id) Icon(Icons.Default.Check, "Reading now", tint = MaterialTheme.colorScheme.primary)
-                    else TextButton(onClick = { container.settings.update { it.copy(translationId = t.id) } }) { Text("Read") }
-                    IconButton(onClick = { confirmDelete = t }) { Icon(Icons.Default.Delete, "Delete ${t.shortName}") }
+                    if (t.id in deleting) {
+                        CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+                    } else {
+                        if (settings.translationId == t.id) Icon(Icons.Default.Check, "Reading now", tint = MaterialTheme.colorScheme.primary)
+                        else TextButton(onClick = { container.settings.update { it.copy(translationId = t.id) } }) { Text("Read") }
+                        IconButton(onClick = { confirmDelete = t }) { Icon(Icons.Default.Delete, "Delete ${t.shortName}") }
+                    }
                 }
             }
 
@@ -139,7 +165,7 @@ fun TranslationsScreen(container: AppContainer, onBack: () -> Unit) {
                 }
                 catalog == null -> item { CircularProgressIndicator(Modifier.padding(24.dp)) }
                 else -> items(shown, key = { "c-" + it.id }) { t ->
-                    CatalogRow(t, installs[t.id], onInstall = { container.install(t) }, onCancel = { container.cancelInstall(t.id) }, onDismiss = { container.dismissInstallError(t.id) })
+                    CatalogRow(t, installs[t.id], size = { container.downloadSize(t) }, freeBytes = freeBytes, onInstall = { container.install(t) }, onCancel = { container.cancelInstall(t.id) }, onDismiss = { container.dismissInstallError(t.id) })
                     HorizontalDivider()
                 }
             }
@@ -150,12 +176,18 @@ fun TranslationsScreen(container: AppContainer, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete ${t.shortName}?") },
-            text = { Text("The text is removed from this phone. Your highlights, bookmarks and notes are kept. You can download it again any time.") },
-            confirmButton = { TextButton(onClick = { scope.launch { container.bible.deleteTranslation(t.id) }; confirmDelete = null }) { Text("Delete") } },
+            text = { Text("This frees about ${formatSize(context, storageOf(t))}. Your highlights, bookmarks and notes are kept. You can download it again any time.") },
+            confirmButton = { TextButton(onClick = { container.deleteTranslation(t.id); confirmDelete = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
         )
     }
 }
+
+/** Space an installed translation takes: measured at install, or estimated for older installs. */
+private fun storageOf(t: TranslationEntity): Long =
+    if (t.storageBytes > 0) t.storageBytes else StorageEstimate.fromVerses(t.verseCount)
+
+private fun formatSize(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -163,13 +195,37 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun CatalogRow(t: CatalogTranslation, state: InstallState?, onInstall: () -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit) {
+private fun CatalogRow(
+    t: CatalogTranslation,
+    state: InstallState?,
+    size: suspend () -> Long?,
+    freeBytes: Long,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    // -1 while looking it up; null if the server didn't say (or there's no connection).
+    val download by produceState<Long?>(-1L, t.id) { value = size() }
+    val needed = download?.takeIf { it >= 0 }?.let { StorageEstimate.fromDownload(it) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${t.shortName} · ${t.englishName}", style = MaterialTheme.typography.bodyLarge)
                 val scope = if (t.numberOfBooks >= 66) "Whole Bible" else "${t.numberOfBooks} books"
                 Text("${t.languageName} · $scope · ${t.licenseSummary}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    when {
+                        download == -1L -> "Checking size…"
+                        needed == null -> "Size unknown"
+                        else -> "${formatSize(context, download!!)} download · about ${formatSize(context, needed)} on your phone"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (needed != null && needed > freeBytes) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                )
+                if (needed != null && needed > freeBytes) {
+                    Text("Not enough free space", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
             when (state) {
                 is InstallState.Running -> IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Cancel download") }

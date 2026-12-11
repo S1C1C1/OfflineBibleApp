@@ -12,11 +12,14 @@ The ESV is supported too, within the limits Crossway sets (see below).
 
 **Translations**
 - Browse and download complete translations from the [Free Use Bible API](https://bible.helloao.org)
-  (BSB, WEB, KJV, NET, LSV, ASV, LEB and many more, in dozens of languages). Each one is about
-  7–10 MB and is stored in a local database. Its license is shown next to it.
+  (BSB, WEB, KJV, NET, LSV, ASV, LEB and many more, in dozens of languages). Its license is shown next to it.
+- Each translation shows its download size and about how much space it takes on the phone
+  (roughly twice the download, because of the search index: the BSB is a 7.6 MB download and uses
+  14 MB). Installed ones show the space they use, next to the total and the phone's free space.
 - Downloads run in the background with a progress bar and can be cancelled. An interrupted
   download is cleaned up and never shows as installed.
-- Switch translations from the reader's top bar. Delete one to free space; your notes stay.
+- Switch translations from the reader's top bar. Delete one to free its space (the database is
+  compacted afterwards); your notes stay.
 
 **ESV (English Standard Version)**
 - Crossway's [ESV API terms](https://api.esv.org) don't allow the whole ESV to be stored on a

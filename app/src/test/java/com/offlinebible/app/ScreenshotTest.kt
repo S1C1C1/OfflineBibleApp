@@ -1,6 +1,8 @@
 package com.offlinebible.app
 
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -71,6 +73,15 @@ class ScreenshotTest {
         rule.onNodeWithText("BSB").performClick()
         rule.onNodeWithText("Download translations…").performClick()
         rule.waitForIdle()
+        // The catalog and sizes come from the network; capture anyway if it isn't reachable.
+        runCatching {
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithText("download ·", substring = true).fetchSemanticsNodes().size >= 2
+            }
+        }
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/translations.png")
+        rule.onNode(hasScrollAction()).performScrollToIndex(7)
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/translations_download.png")
     }
 }

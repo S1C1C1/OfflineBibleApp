@@ -8,6 +8,8 @@ import com.offlinebible.app.data.TranslationInstaller
 import com.offlinebible.app.data.db.BibleDatabase
 import com.offlinebible.app.data.esv.EsvClient
 import com.offlinebible.app.data.remote.CatalogTranslation
+import com.offlinebible.app.data.remote.Http
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -25,13 +27,38 @@ sealed interface InstallState {
 }
 
 /** Dependencies shared by the whole app. */
-class AppContainer(app: Application) {
+class AppContainer(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob())
     val db = BibleDatabase.create(app)
     val settings = SettingsStore(app)
     val bible = BibleRepository(db, settings, EsvClient())
     val study = StudyRepository(db)
-    private val installer = TranslationInstaller(db)
+    private val installer = TranslationInstaller(db, app.getDatabasePath(BibleDatabase.DB_NAME))
+
+    /** Download sizes of catalog translations, looked up once each and kept while the app runs. */
+    private val downloadSizes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val sizeLookups = kotlinx.coroutines.sync.Semaphore(4)
+
+    suspend fun downloadSize(t: CatalogTranslation): Long? {
+        downloadSizes[t.id]?.let { return it }
+        return sizeLookups.withPermit {
+            withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Http.contentLength(t.completeUrl) }.getOrNull() }
+        }?.also { downloadSizes[t.id] = it }
+    }
+
+    /** Free space where the database lives. */
+    fun freeBytes(): Long = app.getDatabasePath(BibleDatabase.DB_NAME).parentFile?.usableSpace ?: app.filesDir.usableSpace
+
+    private val _deleting = MutableStateFlow<Set<String>>(emptySet())
+    val deleting: StateFlow<Set<String>> = _deleting.asStateFlow()
+
+    /** Deletes in the app scope so the clean-up finishes even if the screen is closed. */
+    fun deleteTranslation(id: String) {
+        _deleting.update { it + id }
+        scope.launch {
+            try { bible.deleteTranslation(id) } finally { _deleting.update { it - id } }
+        }
+    }
 
     private val _installs = MutableStateFlow<Map<String, InstallState>>(emptyMap())
     /** Downloads in progress or failed, by translation id. Survives leaving the screen. */
@@ -39,7 +66,15 @@ class AppContainer(app: Application) {
     private val jobs = mutableMapOf<String, Job>()
 
     init {
-        scope.launch { bible.cleanUpInterruptedInstalls() }
+        scope.launch {
+            bible.cleanUpInterruptedInstalls()
+            // v0.1.0 deleted translations without compacting, so their space was never freed. Do it once.
+            val prefs = app.getSharedPreferences("maintenance", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("compacted_v2", false)) {
+                runCatching { bible.compact() }
+                prefs.edit().putBoolean("compacted_v2", true).apply()
+            }
+        }
     }
 
     fun install(t: CatalogTranslation) {

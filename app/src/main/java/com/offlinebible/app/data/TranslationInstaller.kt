@@ -20,7 +20,14 @@ import kotlin.coroutines.coroutineContext
  * read as a stream, a chapter at a time, so a 7–10 MB download never sits in memory at once.
  * The translations row is written last, so an interrupted install is never shown as installed.
  */
-class TranslationInstaller(private val db: BibleDatabase) {
+class TranslationInstaller(private val db: BibleDatabase, private val dbFile: java.io.File? = null) {
+
+    /** Database size on disk after flushing the write-ahead log, or null if the file isn't known. */
+    private fun databaseBytes(): Long? {
+        val file = dbFile ?: return null
+        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        return listOf("", "-wal", "-shm").sumOf { java.io.File(file.path + it).length() }
+    }
 
     suspend fun install(t: CatalogTranslation, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val dao = db.bible()
@@ -28,7 +35,8 @@ class TranslationInstaller(private val db: BibleDatabase) {
         dao.deleteVerses(t.id)
         dao.deleteFootnotes(t.id)
         var stored = 0
-        val (stream, _) = Http.open(t.completeUrl)
+        val before = databaseBytes()
+        val (stream, downloadBytes) = Http.open(t.completeUrl)
         stream.use { input ->
             JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
                 r.beginObject()
@@ -53,11 +61,21 @@ class TranslationInstaller(private val db: BibleDatabase) {
             }
         }
         if (stored == 0) error("The download contained no verses")
+        val after = databaseBytes()
+        // Measured growth of the database; if that looks wrong (e.g. the file reused free pages),
+        // fall back to the usual ratio of about twice the download.
+        val measured = if (before != null && after != null) after - before else 0L
+        val storageBytes = when {
+            downloadBytes > 0 && measured < downloadBytes / 2 -> StorageEstimate.fromDownload(downloadBytes)
+            measured > 0 -> measured
+            else -> StorageEstimate.fromVerses(stored)
+        }
         dao.insertTranslation(
             TranslationEntity(
                 id = t.id, name = t.englishName.ifBlank { t.name }, shortName = t.shortName,
                 languageName = t.languageName, licenseUrl = t.licenseUrl,
                 licenseSummary = t.licenseSummary, verseCount = stored, installedAt = System.currentTimeMillis(),
+                storageBytes = storageBytes,
             )
         )
     }
@@ -125,6 +143,16 @@ class TranslationInstaller(private val db: BibleDatabase) {
         JsonToken.NULL -> { r.nextNull(); null }
         else -> { r.skipValue(); null }
     }
+}
+
+/**
+ * Rough space a translation takes in the app's database. Measured on full installs:
+ * BSB 7.6 MB download -> 14.0 MB stored, KJV 7.0 MB -> 14.5 MB (about 460 bytes a verse),
+ * the stored text plus its search index.
+ */
+object StorageEstimate {
+    fun fromDownload(downloadBytes: Long): Long = downloadBytes * 2
+    fun fromVerses(verses: Int): Long = verses * 460L
 }
 
 /** Turns one chapter of bible.helloao.org JSON (already read into maps and lists) into verses. */

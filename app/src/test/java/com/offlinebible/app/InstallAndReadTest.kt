@@ -43,6 +43,7 @@ class InstallAndReadTest {
         val installed = repo.installed.first().single()
         assertEquals("BSB", installed.id)
         assertEquals(31 + 6 + 6 + 36, installed.verseCount)
+        assertTrue("storage size is recorded", installed.storageBytes > 0)
 
         val john3 = (repo.loadChapter("BSB", "JHN", 3) as ChapterResult.Loaded).content
         assertEquals(36, john3.verses.size)
@@ -66,7 +67,7 @@ class InstallAndReadTest {
         assertTrue(repo.loadChapter("BSB", "REV", 1) is ChapterResult.Failed)
         assertTrue((repo.loadChapter(ESV_ID, "JHN", 3) as ChapterResult.Failed).needsSetup)
 
-        repo.deleteTranslation("BSB")
+        repo.deleteTranslation("BSB") // also compacts the database
         assertTrue(repo.installed.first().isEmpty())
         assertTrue(repo.search("BSB", "God", SearchScope.All).isEmpty())
     }

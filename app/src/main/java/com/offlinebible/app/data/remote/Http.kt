@@ -27,6 +27,20 @@ object Http {
         return conn.inputStream to conn.contentLengthLong
     }
 
+    /** Size in bytes of the file at [url], from a HEAD request, or null if the server doesn't say. */
+    fun contentLength(url: String): Long? {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "HEAD"
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 15_000
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            if (conn.responseCode in 200..299) conn.contentLengthLong.takeIf { it > 0 } else null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun getText(url: String, headers: Map<String, String> = emptyMap()): String =
         open(url, headers).first.use { it.bufferedReader().readText() }
 }

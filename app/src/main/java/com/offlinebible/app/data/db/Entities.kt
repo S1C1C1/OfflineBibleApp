@@ -1,5 +1,6 @@
 package com.offlinebible.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Fts4
 import androidx.room.Index
@@ -16,6 +17,8 @@ data class TranslationEntity(
     val licenseSummary: String,
     val verseCount: Int,
     val installedAt: Long,
+    /** Space the translation takes on the device, measured when it was installed (0 if unknown). */
+    @ColumnInfo(defaultValue = "0") val storageBytes: Long = 0,
 )
 
 /**

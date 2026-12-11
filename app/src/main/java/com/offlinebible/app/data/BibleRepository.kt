@@ -6,10 +6,12 @@ import com.offlinebible.app.data.db.TranslationEntity
 import com.offlinebible.app.data.esv.EsvCachePolicy
 import com.offlinebible.app.data.esv.EsvClient
 import com.offlinebible.app.data.esv.EsvTextParser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 const val ESV_ID = "ESV"
 const val ESV_ATTRIBUTION =
@@ -121,10 +123,17 @@ class BibleRepository(
         return db.bible().search(translationId, fts, from, to, 500).map { SearchHit(it.bookId, it.chapter, it.verse, it.text) }
     }
 
+    /** Deletes a translation and compacts the database, so its space is really given back. */
     suspend fun deleteTranslation(id: String) {
         db.bible().deleteTranslationRow(id)
         db.bible().deleteVerses(id)
         db.bible().deleteFootnotes(id)
+        compact()
+    }
+
+    /** SQLite keeps deleted rows' space inside the file until it is vacuumed. */
+    suspend fun compact() = withContext(Dispatchers.IO) {
+        db.openHelper.writableDatabase.execSQL("VACUUM")
     }
 
     suspend fun cleanUpInterruptedInstalls() {

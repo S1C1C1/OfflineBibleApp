@@ -16,8 +16,8 @@ android {
         applicationId = "com.offlinebible.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     // Release signing reads signing/keystore.properties (kept out of git). Without it, a release
@@ -55,6 +55,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+    // Lets migration tests (Robolectric, which reads debug assets) see the exported schemas. Not in release builds.
+    sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
 }
 
 ksp {
@@ -89,6 +91,7 @@ dependencies {
     // Roborazzi saves screenshots of them (./gradlew recordRoborazziDebug).
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.room:room-testing:$room")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
