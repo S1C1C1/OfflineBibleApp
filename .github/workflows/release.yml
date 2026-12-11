@@ -1,0 +1,40 @@
+# Publishes a GitHub release when a version tag (v0.1.0, v0.2.0, ...) is pushed.
+# The APK is built and signed locally with the release key (which never goes to GitHub) and
+# committed as dist/offline-bible-<tag>.apk, with release notes in dist/notes-<tag>.md.
+# Obtainium follows these releases: add https://github.com/S1C1C1/OfflineBibleApp in the app.
+name: Publish release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      APK: dist/offline-bible-${{ github.ref_name }}.apk
+      NOTES: dist/notes-${{ github.ref_name }}.md
+      # SHA-256 of the release signing certificate. Updates only install if this never changes.
+      CERT_SHA256: f7a28dd151c2da715ce1cb735dcb0ead3c5137ec18c37fc2a590e5943d3f7016
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the APK is signed with the release key
+        run: |
+          test -f "$APK" || { echo "::error::$APK is missing"; exit 1; }
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$apksigner" verify --print-certs "$APK" | tee certs.txt
+          grep -q "certificate SHA-256 digest: $CERT_SHA256" certs.txt \
+            || { echo "::error::$APK is not signed with the release key"; exit 1; }
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=()
+          if [ -f "$NOTES" ]; then notes=(--notes-file "$NOTES"); else notes=(--generate-notes); fi
+          gh release create "$GITHUB_REF_NAME" "$APK" \
+            --title "Offline Bible $GITHUB_REF_NAME" --verify-tag "${notes[@]}"
